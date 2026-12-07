@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pcap
+_pcap_tmp/
+stolen_feed/
+mitm_loot/
+attacks/stolen_feed/
+attacks/mitm_loot/
