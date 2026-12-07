@@ -69,4 +69,3 @@ For each mode, check that the supernode logs show the matching UID before
 starting the client. The viewer should report five frames, with successful
 authentication in mitigated mode. The explicit UIDs match the simulator's
 current defaults and override older values in the Compose client commands.
-# OCS-Group-12--Project
