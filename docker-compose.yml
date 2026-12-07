@@ -1,0 +1,63 @@
+# Two ways to run this:
+#
+# 1) Easiest - the whole story in one container (all four rounds):
+#      docker compose run --rm demo
+#
+# 2) Networked lab - separate boxes on a private network, mirroring the real
+#    three-party design (rendezvous server + camera + client + attacker):
+#      docker compose up -d supernode camera      # server + vulnerable camera
+#      docker compose run --rm client             # legit access
+#      docker compose run --rm attacker           # enumerate + steal feed (no creds)
+#      docker compose down -v
+#
+#    To prove the fix, start the patched camera instead and re-run the attacker:
+#      docker compose down -v
+#      docker compose up -d supernode camera-secure
+#      docker compose run --rm client-secure      # still works
+#      docker compose run --rm attacker           # now finds nothing / blocked
+#
+# The UIDs below are fixed for serial 42 / password "hunter2":
+#   vulnerable (public MD5 scheme) : DEMO-000042-528F4
+#   patched    (secret HMAC scheme): DEMO-000042-ECDE5
+
+services:
+  # one-container end-to-end demo (all rounds)
+  demo:
+    build: .
+    command: run_demo.py
+
+  # ---- networked lab ----
+  supernode:
+    build: .
+    command: system/supernode.py --host 0.0.0.0 --port 32100
+    networks: [lab]
+
+  camera:
+    build: .
+    command: system/camera_sim.py --host 0.0.0.0 --port 52000 --super-host supernode
+    networks: [lab]
+
+  camera-secure:
+    build: .
+    command: system/camera_sim.py --host 0.0.0.0 --port 52000 --secure --super-host supernode
+    networks: [lab]
+    profiles: [secure]
+
+  client:
+    build: .
+    command: client/client_legit.py --uid DEMO-000042-528F4 --super-host supernode
+    networks: [lab]
+
+  client-secure:
+    build: .
+    command: client/client_legit.py --uid DEMO-000042-ECDE5 --secure --super-host supernode
+    networks: [lab]
+    profiles: [secure]
+
+  attacker:
+    build: .
+    command: attacks/attacker.py --super-host supernode --prefix DEMO --count 300
+    networks: [lab]
+
+networks:
+  lab: {}
