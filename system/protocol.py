@@ -199,6 +199,34 @@ def stream_xor(key: bytes, counter: int, data: bytes) -> bytes:
 
 
 # ---------------------------------------------------------------------------
+# TNP variant  (models Yi Technology's p2p_tnp, CVE-2018-3934: nonce reuse)
+#
+# TNP adds a challenge/response, but the vulnerable firmware REUSES one fixed
+# nonce for every session and derives the feed key from values that travel on
+# the wire (the auth token) plus that nonce. Two consequences:
+#   * the auth token is constant, so a token observed once can be REPLAYED to
+#     authenticate forever, with no password (the CVE-2018-3934 bypass);
+#   * the session key is reconstructable by anyone who sees that token, so an
+#     eavesdropper decrypts the feed without the password.
+# The patched camera fixes both: a fresh random nonce per session, and a key
+# bound to the password (derive_session_key), not to the wire.
+# ---------------------------------------------------------------------------
+TNP_PREFIX = "TNPUSAC"
+TNP_FIXED_NONCE = bytes(16)   # reused every session - this is the bug
+
+
+def make_uid_tnp(serial: int, prefix: str = TNP_PREFIX) -> str:
+    return f"{prefix}-{serial:06d}-{uid_check(prefix, serial)}"
+
+
+def tnp_session_key(auth_token_hex: str, nonce: bytes) -> bytes:
+    """Vulnerable key derivation: bound to the token (which is sent on the wire)
+    and the nonce, not to the password. With a reused nonce, anyone who observes
+    one token can reconstruct this key."""
+    return hmac.new(auth_token_hex.encode(), nonce + b"tnp-channel", hashlib.sha256).digest()
+
+
+# ---------------------------------------------------------------------------
 # Packet framing:  MAGIC(1) | TYPE(1) | LEN(2) | JSON payload(LEN)
 # ---------------------------------------------------------------------------
 def pack(msg_type: int, payload_obj=None) -> bytes:
