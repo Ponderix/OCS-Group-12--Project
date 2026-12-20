@@ -69,3 +69,12 @@ For each mode, check that the supernode logs show the matching UID before
 starting the client. The viewer should report five frames, with successful
 authentication in mitigated mode. The explicit UIDs match the simulator's
 current defaults and override older values in the Compose client commands.
+
+## Scope and authorization
+
+This is coursework for TU/e 2IC80 (Lab on Offensive Computer Security), built and
+run only against the emulator in this repository, in the course's monitored lab.
+The components speak the lab's own JSON payloads and **cannot communicate with any
+real device, app, or vendor server**. The weaknesses modelled here are long
+public (see [`REPORT.md`](REPORT.md) and the disclosures linked above) and are
+reproduced for education only.
