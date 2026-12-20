@@ -17,8 +17,10 @@ What is faithful here:
     MSG_PUNCH_PKT 0x41, MSG_P2P_RDY 0x42, MSG_DRW 0xD0, ...).
   * The three-party design: devices and clients both rendezvous through a
     central "super" server (UDP 32100). It is NOT really peer-to-peer.
-  * Predictable UIDs: the check code is derived from an MD5 digest of the
-    serial, exactly the legacy iLnk scheme Marrapese cracked (CVE-2019-11219).
+  * Predictable UIDs: the check code is a fixed, public function of the serial
+    (here a base-22 encoding), so anyone who knows the scheme can regenerate
+    every device's UID - the legacy iLnk weakness Marrapese cracked
+    (CVE-2019-11219).
   * The "encryption" is a static-key XOR obfuscation, trivially broken by a
     known-plaintext attack because every packet starts with 0xF1 (Palant 2026).
 

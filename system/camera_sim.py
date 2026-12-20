@@ -8,7 +8,8 @@ vendor's servers. It then serves whoever reaches it through the rendezvous.
 Two modes:
 
   (default)  VULNERABLE  - models real iLnkP2P:
-             * predictable UID (MD5-derived check code, CVE-2019-11219)
+             * predictable UID (check code is a public function of the
+               serial, CVE-2019-11219)
              * NO authentication - anyone who completes the rendezvous punch
                can request the feed (CVE-2019-11220)
              * feed "encryption" is the static app-key XOR obfuscation, which a
