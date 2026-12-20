@@ -17,8 +17,10 @@ What is faithful here:
     MSG_PUNCH_PKT 0x41, MSG_P2P_RDY 0x42, MSG_DRW 0xD0, ...).
   * The three-party design: devices and clients both rendezvous through a
     central "super" server (UDP 32100). It is NOT really peer-to-peer.
-  * Predictable UIDs: the check code is derived from an MD5 digest of the
-    serial, exactly the legacy iLnk scheme Marrapese cracked (CVE-2019-11219).
+  * Predictable UIDs: the check code is a fixed, public function of the serial
+    (here a base-22 encoding), so anyone who knows the scheme can regenerate
+    every device's UID - the legacy iLnk weakness Marrapese cracked
+    (CVE-2019-11219).
   * The "encryption" is a static-key XOR obfuscation, trivially broken by a
     known-plaintext attack because every packet starts with 0xF1 (Palant 2026).
 
@@ -194,6 +196,34 @@ def stream_xor(key: bytes, counter: int, data: bytes) -> bytes:
             out.append(data[len(out)] ^ b)
         blocks += 1
     return bytes(out)
+
+
+# ---------------------------------------------------------------------------
+# TNP variant  (models Yi Technology's p2p_tnp, CVE-2018-3934: nonce reuse)
+#
+# TNP adds a challenge/response, but the vulnerable firmware REUSES one fixed
+# nonce for every session and derives the feed key from values that travel on
+# the wire (the auth token) plus that nonce. Two consequences:
+#   * the auth token is constant, so a token observed once can be REPLAYED to
+#     authenticate forever, with no password (the CVE-2018-3934 bypass);
+#   * the session key is reconstructable by anyone who sees that token, so an
+#     eavesdropper decrypts the feed without the password.
+# The patched camera fixes both: a fresh random nonce per session, and a key
+# bound to the password (derive_session_key), not to the wire.
+# ---------------------------------------------------------------------------
+TNP_PREFIX = "TNPUSAC"
+TNP_FIXED_NONCE = bytes(16)   # reused every session - this is the bug
+
+
+def make_uid_tnp(serial: int, prefix: str = TNP_PREFIX) -> str:
+    return f"{prefix}-{serial:06d}-{uid_check(prefix, serial)}"
+
+
+def tnp_session_key(auth_token_hex: str, nonce: bytes) -> bytes:
+    """Vulnerable key derivation: bound to the token (which is sent on the wire)
+    and the nonce, not to the password. With a reused nonce, anyone who observes
+    one token can reconstruct this key."""
+    return hmac.new(auth_token_hex.encode(), nonce + b"tnp-channel", hashlib.sha256).digest()
 
 
 # ---------------------------------------------------------------------------

@@ -17,8 +17,8 @@
 #      docker compose run --rm attacker           # now finds nothing / blocked
 #
 # The UIDs below are fixed for serial 42 / password "hunter2":
-#   vulnerable (public MD5 scheme) : DEMO-000042-528F4
-#   patched    (secret HMAC scheme): DEMO-000042-ECDE5
+#   vulnerable (predictable check code) : DEMO-0000042-BBBCY
+#   patched    (secret HMAC check code) : DEMO-0000042-3799A
 
 services:
   # one-container end-to-end demo (all rounds)
@@ -45,12 +45,12 @@ services:
 
   client:
     build: .
-    command: client/client_legit.py --uid DEMO-000042-528F4 --super-host supernode
+    command: client/client_legit.py --uid DEMO-0000042-BBBCY --super-host supernode
     networks: [lab]
 
   client-secure:
     build: .
-    command: client/client_legit.py --uid DEMO-000042-ECDE5 --secure --super-host supernode
+    command: client/client_legit.py --uid DEMO-0000042-3799A --secure --super-host supernode
     networks: [lab]
     profiles: [secure]
 

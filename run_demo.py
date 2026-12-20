@@ -17,6 +17,11 @@ Round 3 - MITM ROUTE-HIJACK:
     the attacker spoofs the camera's heartbeat so the supernode reroutes the
     victim's session to the attacker, who relays + tampers the feed.
 
+Round 4 - TNP NONCE-REUSE AUTH BYPASS (Yi Technology, CVE-2018-3934):
+    the TNP camera authenticates but reuses one fixed nonce; the attacker
+    captures a token from one session and replays it in a fresh session to
+    authenticate with no password and decrypt the feed.
+
 Usage:  python run_demo.py
 """
 
@@ -38,6 +43,7 @@ PASSWORD = "hunter2"
 PREFIX = "DEMO"
 SUPER_PORT = p.SUPERNODE_PORT
 MITM_RELAY_PORT = 40099
+TNP_RELAY_PORT = 40098
 
 SYSTEM_DIR = os.path.join(HERE, "system")
 CLIENT_DIR = os.path.join(HERE, "client")
@@ -123,6 +129,31 @@ def main():
     supernode.terminate()
     supernode.wait()
 
+    # ---------------- Round 4: TNP nonce-reuse auth bypass ----------------
+    banner("ROUND 4 - TNP NONCE-REUSE AUTH BYPASS (capture token -> replay, no password)")
+    uid_tnp = p.make_uid_tnp(SERIAL)
+    supernode = spawn(os.path.join(SYSTEM_DIR, "supernode.py"), "--port", SUPER_PORT)
+    time.sleep(1.0)
+    cam = spawn(os.path.join(SYSTEM_DIR, "camera_sim.py"), "--port", 40006,
+                "--serial", SERIAL, "--password", PASSWORD, "--super-port", SUPER_PORT,
+                "--tnp")
+    time.sleep(1.0)
+
+    attacker = spawn(os.path.join(ATTACKS_DIR, "attacker.py"), "--tnp",
+                     "--tnp-uid", uid_tnp, "--mitm-relay-port", TNP_RELAY_PORT,
+                     "--super-port", SUPER_PORT)
+    time.sleep(2.0)
+
+    # a legit viewer whose single session the attacker sniffs the token from
+    run_fg(os.path.join(CLIENT_DIR, "client_legit.py"), "--uid", uid_tnp,
+           "--password", PASSWORD, "--super-port", SUPER_PORT, "--tnp")
+
+    attacker.wait()
+    cam.terminate()
+    cam.wait()
+    supernode.terminate()
+    supernode.wait()
+
     # merge the per-process captures into one Wireshark-ready file
     out = os.path.join(HERE, "demo.pcap")
     n = pcap.merge(pcap_dir, out)
@@ -130,7 +161,7 @@ def main():
     print(f"\nWrote {n} packets to {out}  (open in Wireshark; it dissects as UDP)",
           flush=True)
 
-    print("\nDemo complete. See CLAUDE.md for how this maps to the report.", flush=True)
+    print("\nDemo complete. See REPORT.md for how this maps to the report.", flush=True)
 
 
 if __name__ == "__main__":

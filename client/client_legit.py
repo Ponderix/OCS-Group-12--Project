@@ -36,7 +36,8 @@ def resolve(sock, uid, super_addr):
 
 
 def run(uid: str, password: str, secure: bool,
-        super_host: str = "127.0.0.1", super_port: int = p.SUPERNODE_PORT):
+        super_host: str = "127.0.0.1", super_port: int = p.SUPERNODE_PORT,
+        tnp: bool = False):
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     super_addr = (super_host, super_port)
@@ -55,7 +56,7 @@ def run(uid: str, password: str, secure: bool,
     print("[client] P2P channel open", flush=True)
 
     # 3. stream
-    if secure:
+    if secure or tnp:
         p.send(sock, p.pack(p.MSG_DRW, {"cmd": "auth_init"}))
         _, pl = p.unpack(recv(sock))
         nonce = bytes.fromhex(pl["nonce"])
@@ -66,7 +67,8 @@ def run(uid: str, password: str, secure: bool,
             print("[client] auth FAILED", flush=True)
             return
         print("[client] authenticated with the real password", flush=True)
-        skey = p.derive_session_key(password, nonce)
+        skey = (p.tnp_session_key(token, nonce) if tnp
+                else p.derive_session_key(password, nonce))
 
         p.send(sock, p.pack(p.MSG_DRW, {"cmd": "stream_req"}))
         frames = 0
@@ -97,7 +99,8 @@ if __name__ == "__main__":
     ap.add_argument("--uid", required=True)
     ap.add_argument("--password", default="hunter2")
     ap.add_argument("--secure", action="store_true")
+    ap.add_argument("--tnp", action="store_true", help="Yi TNP mode (CVE-2018-3934)")
     ap.add_argument("--super-host", default="127.0.0.1")
     ap.add_argument("--super-port", type=int, default=p.SUPERNODE_PORT)
     args = ap.parse_args()
-    run(args.uid, args.password, args.secure, args.super_host, args.super_port)
+    run(args.uid, args.password, args.secure, args.super_host, args.super_port, args.tnp)

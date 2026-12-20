@@ -4,5 +4,7 @@ __pycache__/
 _pcap_tmp/
 stolen_feed/
 mitm_loot/
+tnp_loot/
 attacks/stolen_feed/
 attacks/mitm_loot/
+attacks/tnp_loot/

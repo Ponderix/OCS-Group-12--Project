@@ -8,11 +8,18 @@ vendor's servers. It then serves whoever reaches it through the rendezvous.
 Two modes:
 
   (default)  VULNERABLE  - models real iLnkP2P:
-             * predictable UID (MD5-derived check code, CVE-2019-11219)
+             * predictable UID (check code is a public function of the
+               serial, CVE-2019-11219)
              * NO authentication - anyone who completes the rendezvous punch
                can request the feed (CVE-2019-11220)
              * feed "encryption" is the static app-key XOR obfuscation, which a
                known-plaintext attack breaks instantly (Palant 2026)
+
+  --tnp      VULNERABLE (Yi "TNP", CVE-2018-3934) - adds a challenge/response,
+             but reuses ONE fixed nonce for every session and derives the feed
+             key from the auth token (which is sent on the wire). So the token
+             can be replayed to authenticate with no password, and anyone who
+             sees it can reconstruct the key and decrypt the feed.
 
   --secure   PATCHED - the mitigation story:
              * non-enumerable random UID
@@ -30,9 +37,14 @@ import jpeg
 
 def run(port: int, secure: bool, serial: int, password: str,
         host: str = "127.0.0.1", super_host: str = "127.0.0.1",
-        super_port: int = p.SUPERNODE_PORT):
+        super_port: int = p.SUPERNODE_PORT, tnp: bool = False):
 
-    uid = p.make_uid_secure(serial, password) if secure else p.make_uid(serial)
+    if tnp:
+        uid = p.make_uid_tnp(serial)
+    elif secure:
+        uid = p.make_uid_secure(serial, password)
+    else:
+        uid = p.make_uid(serial)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((host, port))
@@ -43,7 +55,7 @@ def run(port: int, secure: bool, serial: int, password: str,
 
     peers = {}        # addr -> {"punched":bool, "authed":bool, "skey":bytes, "tx":int}
 
-    mode = "SECURE" if secure else "VULNERABLE"
+    mode = "TNP" if tnp else ("SECURE" if secure else "VULNERABLE")
     print(f"[camera/{mode}] online at {host}:{port}  UID={uid}  "
           f"(registered with supernode {super_host}:{super_port})", flush=True)
 
@@ -57,7 +69,7 @@ def run(port: int, secure: bool, serial: int, password: str,
         try:
             mt, pl = p.unpack(data)
         except ValueError:
-            if not secure:
+            if not (secure or tnp):
                 try:
                     mt, pl = p.unpack(p.deobfuscate(data))   # obfuscated DRW
                 except ValueError:
@@ -79,10 +91,13 @@ def run(port: int, secure: bool, serial: int, password: str,
                 continue
             cmd = pl.get("cmd")
 
-            if secure:
-                # ---- patched: must authenticate before streaming ----
+            if secure or tnp:
+                # ---- challenge/response before streaming ----
+                # TNP reuses one fixed nonce and keys the feed off the token
+                # (both weaknesses); the patched camera uses a fresh nonce and
+                # a password-bound key.
                 if cmd == "auth_init":
-                    nonce = os.urandom(16)
+                    nonce = p.TNP_FIXED_NONCE if tnp else os.urandom(16)
                     peer["nonce"] = nonce
                     p.send(sock, p.pack(p.MSG_DRW, {"cmd": "challenge",
                                                     "nonce": nonce.hex()}), addr)
@@ -91,7 +106,8 @@ def run(port: int, secure: bool, serial: int, password: str,
                     token = pl.get("token", "")
                     if nonce and token == p.auth_token(password, nonce):
                         peer["authed"] = True
-                        peer["skey"] = p.derive_session_key(password, nonce)
+                        peer["skey"] = (p.tnp_session_key(token, nonce) if tnp
+                                        else p.derive_session_key(password, nonce))
                         peer.pop("nonce", None)   # single use
                         p.send(sock, p.pack(p.MSG_DRW, {"cmd": "auth_ok"}), addr)
                     else:
@@ -131,11 +147,12 @@ if __name__ == "__main__":
     ap.add_argument("--serial", type=int, default=42)
     ap.add_argument("--password", default="hunter2")
     ap.add_argument("--secure", action="store_true")
+    ap.add_argument("--tnp", action="store_true", help="Yi TNP mode (CVE-2018-3934)")
     ap.add_argument("--super-host", default="127.0.0.1")
     ap.add_argument("--super-port", type=int, default=p.SUPERNODE_PORT)
     args = ap.parse_args()
     try:
         run(args.port, args.secure, args.serial, args.password,
-            args.host, args.super_host, args.super_port)
+            args.host, args.super_host, args.super_port, args.tnp)
     except KeyboardInterrupt:
         pass
